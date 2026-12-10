@@ -26,6 +26,9 @@ from ideogram4.pipeline_ideogram4_6 import (
   Ideogram4_6Pipeline,
   Ideogram4_6PipelineConfig,
   check_sizes,
+  check_transparency,
+  image_has_transparency,
+  prompt_requests_transparency,
 )
 from ideogram4.safety import moderate_image, moderate_prompt
 from ideogram4.sampler_configs import PRESETS_4_6
@@ -55,8 +58,11 @@ __all__ = [
   "Qwen3VlLoraServerMagicPrompt",
   "aspect_ratio_from_size",
   "check_sizes",
+  "check_transparency",
   "diff_snapback",
+  "image_has_transparency",
   "moderate_image",
   "moderate_prompt",
+  "prompt_requests_transparency",
   "resolve_lora_dir",
 ]

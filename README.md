@@ -230,6 +230,16 @@ For the sampler preset, parameter reference, and supported resolutions, see
 - `--width` and `--height` are required for text-to-image. With reference
   images, omit both and the output comes back at the size of the first reference
   image. See [docs/inference.md](docs/inference.md#output-size-with-reference-images).
+- **No native alpha / transparent background output:** All local open-weight
+  checkpoints (`bf16`, `fp8`, `nf4`) and their Flux.2 KL VAE (`vae/`) encode
+  and decode **3-channel RGB images only** (in this pipeline, Diffusers, and
+  ComfyUI). Alpha channels on RGBA reference images are discarded, and asking
+  for a `"transparent background"` or `"alpha channel"` causes the RGB model to
+  paint a baked-in checkerboard pattern instead of real transparency. To create
+  cutouts locally, generate on a clean solid background (e.g. a solid white
+  backdrop) and run a separate background-removal model; native transparent
+  outputs are only available on the hosted [ideogram.ai](https://ideogram.ai)
+  platform and [Ideogram API](https://developer.ideogram.ai).
 - The hosted [Ideogram API](https://developer.ideogram.ai) behaves differently
   from this open-source code, so the same prompt and reference images can give
   different results there.

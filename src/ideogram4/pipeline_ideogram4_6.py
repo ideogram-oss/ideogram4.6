@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import warnings
 from dataclasses import dataclass
 from posixpath import dirname as _posix_dirname, join as _posix_join
@@ -422,6 +423,82 @@ def check_sizes(
   for images in per_prompt:
     _check_reference_sizes(config, images)
   return width, height
+
+
+TRANSPARENCY_PROMPT_WARNING = (
+  "Ideogram 4.6 dev local weights use the 3-channel RGB Flux.2 VAE and do not "
+  "support native alpha/RGBA transparency; prompts requesting a transparent "
+  "background may render a checkerboard pattern in RGB instead. Describe a solid "
+  "background color and run a separate background-removal step for transparent cutouts."
+)
+
+TRANSPARENCY_REFERENCE_WARNING = (
+  "Reference image contains alpha/transparency, which Ideogram 4.6 dev discards "
+  "because the local Flux.2 VAE encodes 3-channel RGB only; transparent regions "
+  "will not be preserved as an alpha channel in the output."
+)
+
+_TRANSPARENCY_REQUEST_RE = re.compile(
+  r"\b(?:"
+  r"transparent\s+(?:background|backdrop|canvas|png|bg)s?"
+  r"|(?:background|backdrop|canvas)\s+(?:is\s+|to\s+|as\s+|made\s+)?transparent"
+  r"|alpha\s+(?:channel|transparency|mask)s?"
+  r"|png\s+transparency"
+  r"|rgba"
+  r")\b",
+  re.IGNORECASE,
+)
+
+
+def prompt_requests_transparency(prompt: str) -> bool:
+  """Return True when ``prompt`` appears to ask for background or alpha transparency."""
+  if _TRANSPARENCY_REQUEST_RE.search(prompt):
+    return True
+  if not prompt.lstrip().startswith("{"):
+    return False
+  try:
+    data = json.loads(prompt)
+  except json.JSONDecodeError:
+    return False
+  if not isinstance(data, dict):
+    return False
+  composition = data.get("compositional_deconstruction")
+  if isinstance(composition, dict):
+    background = composition.get("background")
+    if isinstance(background, str) and background.strip().lower() in {
+      "transparent",
+      "transparent background",
+      "transparent backdrop",
+      "transparent canvas",
+    }:
+      return True
+  return False
+
+
+def image_has_transparency(image: Image.Image) -> bool:
+  """Return True when ``image`` has non-opaque alpha or a transparent PNG palette entry."""
+  if "A" in image.getbands():
+    lo, _ = image.getchannel("A").getextrema()
+    return isinstance(lo, (int, float)) and lo < 255
+  if "transparency" in image.info:
+    lo, _ = image.convert("RGBA").getchannel("A").getextrema()
+    return isinstance(lo, (int, float)) and lo < 255
+  return False
+
+
+def check_transparency(
+  prompts: str | Sequence[str] | None = None,
+  reference_images: ReferenceImages = None,
+) -> list[str]:
+  """Return warnings when inputs expect alpha transparency unsupported locally."""
+  messages: list[str] = []
+  prompt_list = [prompts] if isinstance(prompts, str) else list(prompts or [])
+  if any(prompt_requests_transparency(prompt) for prompt in prompt_list):
+    messages.append(TRANSPARENCY_PROMPT_WARNING)
+  ref_lists = reference_images or []
+  if any(image_has_transparency(image) for images in ref_lists for image in images):
+    messages.append(TRANSPARENCY_REFERENCE_WARNING)
+  return messages
 
 
 class Ideogram4_6Pipeline:
@@ -887,6 +964,8 @@ class Ideogram4_6Pipeline:
       per_prompt_references, height=height, width=width, config=self.config
     )
     self._verify_prompts(prompts, raise_on_issues=raise_on_caption_issues)
+    for message in check_transparency(prompts, per_prompt_references):
+      warnings.warn(message, UserWarning, stacklevel=2)
 
     schedule = schedule or get_schedule_for_resolution(
       (height, width), known_mean=mu, std=std, alpha=alpha

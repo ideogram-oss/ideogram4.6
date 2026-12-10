@@ -348,8 +348,8 @@ unchanged — only viewpoint differs.
 - `background_variation` — Same foreground subject, different background.
 - `color_palette` — A distinctive color scheme applied.
 - `layout_reference` — Same spatial layout or compositional structure, different content.
-- `background_removal` — Subject isolated from background onto transparent, white, or solid-color
-background.
+- `background_removal` — Subject isolated from background onto a plain white or solid-color
+background (never onto a transparent or checkerboard background, as the local model outputs RGB only).
 - `ui_change` — Same real software interface in a different state. NOT for anime, visual novel,
 manga, or game dialogue overlays. Describe which specific UI elements differ.
 - `inpainting` — A clearly defined region edited while surrounding pixels stay pixel-identical. More

@@ -22,6 +22,7 @@ from ideogram4 import (
   Qwen3VlLoraServerMagicPrompt,
   aspect_ratio_from_size,
   check_sizes,
+  check_transparency,
   moderate_image,
   moderate_prompt,
   resolve_lora_dir,
@@ -227,7 +228,12 @@ def main() -> None:
   if args.magic_prompt_url and not use_lora_magic_prompt:
     parser.error(f"--magic-prompt-url needs --magic-prompt-model {LORA_MAGIC_PROMPT}")
 
-  reference_images = [Image.open(path).convert("RGB") for path in args.reference_image]
+  opened_references: list[Image.Image] = []
+  for path in args.reference_image:
+    with Image.open(path) as image:
+      image.load()
+      opened_references.append(image)
+  reference_images = [image.convert("RGB") for image in opened_references]
 
   config = Ideogram4_6PipelineConfig()
   if args.weights_repo:
@@ -238,6 +244,9 @@ def main() -> None:
     check_sizes([reference_images], height=args.height, width=args.width, config=config)
   except ValueError as error:
     parser.error(str(error))
+
+  for message in check_transparency(args.prompt, [opened_references]):
+    print(f"WARNING: {message}", file=sys.stderr)
 
   if args.hive_text_key:
     flags = moderate_prompt(args.prompt, args.hive_text_key)
