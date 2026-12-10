@@ -6,7 +6,9 @@ Run with: python -m pytest tests (after pip install -e .)
 from __future__ import annotations
 
 import inspect
+import io
 import math
+import warnings
 from typing import Any
 
 import numpy as np
@@ -15,7 +17,14 @@ import torch
 from PIL import Image
 from transformers import AutoTokenizer, Qwen3VLConfig, Qwen3VLModel
 
-from ideogram4 import PRESETS_4_6, check_sizes, diff_snapback
+from ideogram4 import (
+  PRESETS_4_6,
+  check_sizes,
+  check_transparency,
+  diff_snapback,
+  image_has_transparency,
+  prompt_requests_transparency,
+)
 from ideogram4.autoencoder import AutoEncoder, AutoEncoderParams
 from ideogram4.constants import IMAGE_POSITION_OFFSET, QWEN3_VL_ACTIVATION_LAYERS
 from ideogram4.modeling_ideogram4_6 import Ideogram4_6Config, Ideogram4_6Transformer
@@ -352,3 +361,78 @@ def test_check_sizes_returns_the_generation_size():
   assert check_sizes([[Image.new("RGB", (1000, 750))]]) == (992, 736)
   with pytest.raises(ValueError, match="reference image 0"):
     check_sizes([[Image.new("RGB", (100, 100))]], height=1024, width=1024)
+
+
+@pytest.mark.parametrize(
+  ("prompt", "expected"),
+  [
+    ("a cat sticker on a transparent background", True),
+    ("make the background transparent", True),
+    ("a logo with alpha channel as PNG transparency", True),
+    ("an RGBA cutout icon", True),
+    (
+      '{"high_level_description":"A sticker.",'
+      '"compositional_deconstruction":{"background":"transparent background","elements":[]}}',
+      True,
+    ),
+    (
+      '{"high_level_description":"A sticker.",'
+      '"compositional_deconstruction":{"background":"transparent","elements":[]}}',
+      True,
+    ),
+    ("a cat inside a transparent glass jar", False),
+    ("a dragonfly with transparent wings on a leaf", False),
+    (
+      '{"high_level_description":"A hallway.",'
+      '"compositional_deconstruction":{"background":"A hallway with transparent glass walls.","elements":[]}}',
+      False,
+    ),
+  ],
+)
+def test_prompt_requests_transparency(prompt: str, expected: bool) -> None:
+  assert prompt_requests_transparency(prompt) is expected
+
+
+def test_image_has_transparency() -> None:
+  assert not image_has_transparency(Image.new("RGB", (8, 8)))
+  assert not image_has_transparency(Image.new("RGBA", (8, 8), (10, 20, 30, 255)))
+  assert image_has_transparency(Image.new("RGBA", (8, 8), (10, 20, 30, 0)))
+  assert image_has_transparency(Image.new("LA", (8, 8), (10, 128)))
+
+  palette_transparent = Image.new("P", (8, 8), 0)
+  buf = io.BytesIO()
+  palette_transparent.save(buf, format="PNG", transparency=0)
+  buf.seek(0)
+  assert image_has_transparency(Image.open(buf))
+
+  palette_opaque = Image.new("P", (8, 8), 1)
+  buf2 = io.BytesIO()
+  palette_opaque.save(buf2, format="PNG", transparency=0)
+  buf2.seek(0)
+  assert not image_has_transparency(Image.open(buf2))
+
+
+def test_pipeline_warns_on_transparent_background_prompt(pipe) -> None:
+  with pytest.warns(UserWarning, match="3-channel RGB Flux.2 VAE"):
+    image = pipe(
+      "a cat sticker on a transparent background",
+      height=64,
+      width=64,
+      num_steps=2,
+      seed=0,
+    )[0]
+  assert image.mode == "RGB"
+
+
+def test_pipeline_warns_on_transparent_reference_image(pipe) -> None:
+  transparent_ref = Image.new("RGBA", (64, 64), (10, 20, 30, 0))
+  with pytest.warns(UserWarning, match="alpha/transparency"):
+    image = pipe(_CAPTION, reference_images=[[transparent_ref]], num_steps=2, seed=0)[0]
+  assert image.mode == "RGB"
+
+  opaque_rgba = Image.new("RGBA", (64, 64), (10, 20, 30, 255))
+  with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    _generate(pipe, reference_images=[[opaque_rgba]])
+  assert not any("transparency" in str(w.message).lower() for w in caught)
+  assert check_transparency("a transparent glass bottle", [[opaque_rgba]]) == []

@@ -261,3 +261,71 @@ def test_small_reference_fails_before_loading_the_pipeline(
   with pytest.raises(SystemExit):
     _run(monkeypatch, "--reference-image", str(reference))
   assert "outside the sizes the model supports" in capsys.readouterr().err
+
+
+def test_warns_when_prompt_requests_transparent_background(
+  monkeypatch, tmp_path, capsys
+):
+  class FakePipeline:
+    def __call__(self, prompt, **kwargs):
+      return [Image.new("RGB", (8, 8))]
+
+  monkeypatch.delenv("HIVE_TEXT_MODERATION_KEY", raising=False)
+  monkeypatch.delenv("HIVE_VISUAL_MODERATION_KEY", raising=False)
+  monkeypatch.setattr(
+    run_inference.Ideogram4_6Pipeline,
+    "from_pretrained",
+    lambda **kwargs: FakePipeline(),
+  )
+  monkeypatch.setattr(
+    sys,
+    "argv",
+    [
+      "run_inference.py",
+      "--prompt",
+      "a cat sticker on a transparent background",
+      "--width",
+      "512",
+      "--height",
+      "512",
+      "--no-magic-prompt",
+      "--output",
+      str(tmp_path / "out.png"),
+    ],
+  )
+  run_inference.main()
+  err = capsys.readouterr().err
+  assert "3-channel RGB Flux.2 VAE" in err
+
+
+def test_warns_on_transparent_reference_and_converts_to_rgb(
+  monkeypatch, tmp_path, capsys
+):
+  seen_modes: list[str] = []
+
+  class FakePipeline:
+    def __call__(self, prompt, **kwargs):
+      ((image,),) = kwargs["reference_images"]
+      seen_modes.append(image.mode)
+      return [Image.new("RGB", (8, 8))]
+
+  reference = tmp_path / "transparent.png"
+  Image.new("RGBA", (256, 256), (255, 0, 0, 0)).save(reference)
+  monkeypatch.delenv("HIVE_TEXT_MODERATION_KEY", raising=False)
+  monkeypatch.delenv("HIVE_VISUAL_MODERATION_KEY", raising=False)
+  monkeypatch.setattr(
+    run_inference.Ideogram4_6Pipeline,
+    "from_pretrained",
+    lambda **kwargs: FakePipeline(),
+  )
+  _run(
+    monkeypatch,
+    "--reference-image",
+    str(reference),
+    "--no-magic-prompt",
+    "--output",
+    str(tmp_path / "out.png"),
+  )
+  err = capsys.readouterr().err
+  assert "alpha/transparency" in err
+  assert seen_modes == ["RGB"]

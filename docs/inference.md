@@ -147,6 +147,17 @@ Regions the prompt does not mention can still differ slightly from the input.
 The hosted [Ideogram API](https://developer.ideogram.ai) applies additional
 processing to edits that is not part of this repository.
 
+### Color mode and transparency
+
+All open-weight Ideogram 4.6 dev checkpoints (`bf16`, `fp8`, `nf4`) use a
+3-channel RGB Flux.2 KL VAE (`in_channels=3`, `out_ch=3`) with no alpha channel.
+Outputs are always returned in `"RGB"` mode, and reference images are
+converted to `"RGB"` before encoding (any alpha channel in an RGBA input is
+discarded). Because the local model has no alpha channel, prompting for a
+`"transparent background"` will typically render a visual checkerboard pattern
+in RGB pixels rather than an alpha mask; for local cutouts, prompt for a solid
+color background and run a separate background-removal step.
+
 ### Keeping unedited pixels exact (snapback)
 
 The model regenerates every pixel of an edit, so regions the prompt does not

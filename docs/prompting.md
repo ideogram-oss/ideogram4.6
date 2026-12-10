@@ -303,6 +303,12 @@ construct the caption with any system prompt and LLM of your choosing.
 - The magic prompt shipped here is **not** the same magic prompt used in
   production at [Ideogram.ai](https://ideogram.ai) — results will differ from the
   hosted product.
+- The local open-weight models (`bf16`, `fp8`, `nf4`) output 3-channel RGB only
+  (via the Flux.2 VAE) and do not support native alpha/RGBA transparency. Avoid
+  prompting for `"transparent background"` or `"alpha channel"` (which causes
+  the RGB model to paint a checkerboard pattern); describe a clean solid
+  backdrop such as a uniform white background instead if you plan to run
+  background removal afterward.
 
 ## JSON caption schema
 
@@ -370,7 +376,7 @@ boxes and per-element descriptions. Both fields below are required.
 
 | Field | Type | Description |
 | :---- | :--- | :---------- |
-| `background` | string | Description of the background/environment (required) |
+| `background` | string | Description of the background/environment (required). Use a concrete scene or solid color; `"transparent background"` renders a checkerboard in RGB because local weights have no alpha channel. |
 | `elements` | list[dict] | List of elements with optional bounding boxes (required) |
 
 `background` must come before `elements`.

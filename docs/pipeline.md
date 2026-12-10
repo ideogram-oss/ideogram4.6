@@ -132,7 +132,10 @@ The same autoencoder's encoder turns reference images into latents (see
   `(batch, channels, grid_h * 2, grid_w * 2)`.
 - **Denormalization:** Per-channel shift and scale are applied to undo the
   latent normalization.
-- **Decoding:** The VAE decoder maps latents to RGB pixels.
+- **Decoding:** The Flux.2 KL VAE decoder (`in_channels=3`, `out_ch=3`) maps
+  latents to 3-channel **RGB pixels only** — there is no alpha channel in the
+  VAE weights or DiT latent space, so native RGBA transparency is not supported
+  by the local checkpoints.
 - **Clipping:** Output is clamped to [-1, 1] and rescaled to [0, 255] uint8.
 
 **Compression factor:** The autoencoder provides 8× spatial compression on each

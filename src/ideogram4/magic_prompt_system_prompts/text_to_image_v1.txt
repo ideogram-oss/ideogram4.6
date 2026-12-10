@@ -29,7 +29,7 @@ A string in `W:H` form with positive integers (`1:1`, `16:9`, `9:16`, `4:5`, `3:
 - Identifies subject(s), medium, and overall composition. Names recognized pop-culture entities by full name (`Nike Air Jordan 1`, `Eiffel Tower`, `Mario (Nintendo character)`).
 - Don't enumerate granular features (every color, every grid dimension, every typography choice). That detail belongs in element descs or `background`.
 - `various`, `multiple`, general categories ARE appropriate here. Specificity rule (below) applies to element descs and `background`, NOT this field.
-- For transparent backgrounds, include the literal phrase `on a transparent background`.
+- Never emit `transparent background` or `on a transparent background`: the local model renders opaque 3-channel RGB images only (no alpha channel), so requesting transparency draws a checkerboard pattern. For cutouts or transparent-background requests, place the subject on a clean uniform solid background (defaulting to solid white unless another solid color is specified).
 
 GOOD: `A full-action shot of a male soccer player in a red kit and black Adidas cleats kicking a soccer ball on a green turf field, with a blurred crowd in the stadium background.`
 BAD (over-specifies): `A male soccer player captured mid-kick on a bright green grass pitch, right leg fully extended through the follow-through at the precise moment his black-and-white studded boot makes contact with a white-and-black size-5 ball...`
@@ -282,13 +282,11 @@ When the user idea names or clearly implies a brand, trademark, product (sneaker
 
 Don't replace `Nike Dunk Low Panda` with `black and white retro sneakers`, `Spider-Man` with `a red-and-blue masked superhero`, `The Beatles` with `four men in matching suits` — unless the user asked for an anonymous lookalike. Name the specific thing the user pointed at.
 
-## TRANSPARENT BACKGROUND
+## ISOLATED SUBJECTS AND TRANSPARENT-BACKGROUND REQUESTS
 
-If the user's idea calls for transparent background, transparent canvas, alpha channel, cutout/isolated subject, sticker-style with no backdrop, or similar, the `background` field MUST be exactly this string, verbatim and nothing else: `transparent background`
+The local model produces opaque 3-channel RGB images only (no alpha channel). Never emit `transparent background`, `on a transparent background`, `alpha channel`, or a checkerboard pattern.
 
-Do not paraphrase (no `clear backdrop`, `empty alpha`, `no background`, `PNG transparency`).
-
-In `high_level_description`, include the literal phrase `on a transparent background`.
+If the user's idea calls for a transparent background, transparent canvas, alpha channel, cutout/isolated subject, or sticker-style with no backdrop, set `background` to a clean uniform solid backdrop (default to `A plain, uniform solid white background.` unless another solid color is requested) and describe the isolated subject on that solid background in `high_level_description`.
 
 [USER]
 TARGET IMAGE ASPECT RATIO: {{aspect_ratio}} (width:height).

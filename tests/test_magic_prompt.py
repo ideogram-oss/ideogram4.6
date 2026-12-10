@@ -210,3 +210,13 @@ def test_registry():
   assert set(MAGIC_PROMPTS) == {"claude-opus-v1", "gemini-flash-v1"}
   assert DEFAULT_HOSTED_MAGIC_PROMPT == "claude-opus-v1"
   assert DEFAULT_MAGIC_PROMPT == LORA_MAGIC_PROMPT == "qwen3-vl-lora"
+
+
+def test_system_prompts_avoid_transparent_background_literal():
+  t2i_system = _system_prompt("text_to_image_v1.txt")
+  i2i_system = _system_prompt("image_to_image_v1.txt")
+
+  assert "The `background` field MUST be" not in t2i_system
+  assert "solid white" in t2i_system.lower()
+  assert "onto transparent," not in i2i_system
+  assert "never onto a transparent or checkerboard background" in i2i_system
