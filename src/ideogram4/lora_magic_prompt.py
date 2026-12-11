@@ -114,10 +114,21 @@ def load_system_prompts(lora_dir: str) -> dict[str, str]:
   """The three system prompts the adapter was trained with, verbatim."""
   with open(os.path.join(lora_dir, SYSTEM_PROMPTS_FILENAME), encoding="utf-8") as f:
     stored = json.load(f)
+  if not isinstance(stored, dict):
+    raise ValueError(f"{SYSTEM_PROMPTS_FILENAME} must contain a JSON object")
   missing = [key for key in SYSTEM_PROMPT_KEYS if key not in stored]
   if missing:
     raise ValueError(f"{SYSTEM_PROMPTS_FILENAME} is missing {missing}")
-  return {key: stored[key]["text"] for key in SYSTEM_PROMPT_KEYS}
+  prompts: dict[str, str] = {}
+  for key in SYSTEM_PROMPT_KEYS:
+    entry = stored[key]
+    text = entry.get("text") if isinstance(entry, dict) else None
+    if not isinstance(text, str) or not text.strip():
+      raise ValueError(
+        f"{SYSTEM_PROMPTS_FILENAME}: {key}.text must be a non-empty string"
+      )
+    prompts[key] = text
+  return prompts
 
 
 def load_lm_head(

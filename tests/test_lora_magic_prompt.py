@@ -391,6 +391,32 @@ def test_truncated_response_raises(lora_dir, monkeypatch):
     magic.expand("a dog")
 
 
+@pytest.mark.parametrize(
+  "entry", [None, {}, {"text": ["not a string"]}, {"text": "  "}]
+)
+def test_malformed_system_prompt_entry_is_rejected(tmp_path, entry):
+  prompts = {key: {"text": value} for key, value in _SYSTEM_PROMPTS.items()}
+  prompts[IMAGE_TO_IMAGE] = entry
+  (tmp_path / SYSTEM_PROMPTS_FILENAME).write_text(json.dumps(prompts), encoding="utf-8")
+
+  with pytest.raises(ValueError, match=r"system_prompts\.json.*image_to_image.*text"):
+    lora_magic_prompt.load_system_prompts(str(tmp_path))
+
+
+def test_system_prompt_file_must_hold_an_object(tmp_path):
+  (tmp_path / SYSTEM_PROMPTS_FILENAME).write_text("null", encoding="utf-8")
+
+  with pytest.raises(ValueError, match=r"system_prompts\.json.*object"):
+    lora_magic_prompt.load_system_prompts(str(tmp_path))
+
+
+def test_valid_system_prompts_are_returned_verbatim(tmp_path):
+  prompts = {key: {"text": value} for key, value in _SYSTEM_PROMPTS.items()}
+  (tmp_path / SYSTEM_PROMPTS_FILENAME).write_text(json.dumps(prompts), encoding="utf-8")
+
+  assert lora_magic_prompt.load_system_prompts(str(tmp_path)) == _SYSTEM_PROMPTS
+
+
 def test_missing_system_prompt_is_rejected(lora_dir, tmp_path):
   for child in lora_dir.iterdir():
     (tmp_path / child.name).symlink_to(child)
