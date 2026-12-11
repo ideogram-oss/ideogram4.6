@@ -45,6 +45,8 @@ def get_schedule_for_resolution(
 
 def make_step_intervals(num_steps: int) -> torch.Tensor:
   """Default linear step schedule."""
+  if num_steps < 1:
+    raise ValueError("num_steps must be at least 1")
   return torch.linspace(0.0, 1.0, num_steps + 1, dtype=torch.float32)
 
 
