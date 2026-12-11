@@ -445,14 +445,25 @@ class Qwen3VlLoraMagicPrompt(MagicPrompt):
       return_dict=True,
       return_tensors="pt",
     ).to(self.device)
-    fork_devices = [self.device] if self.device.type == "cuda" else []
+    device_type = self.device.type
+    fork_devices = [self.device] if device_type in ("cuda", "mps") else []
     with (
       torch.no_grad(),
-      torch.random.fork_rng(devices=fork_devices, enabled=self.seed is not None),
+      torch.random.fork_rng(
+        devices=fork_devices,
+        enabled=self.seed is not None,
+        device_type=device_type if fork_devices else "cuda",
+      ),
       self._adapter_enabled(),
     ):
       if self.seed is not None:
-        torch.manual_seed(self.seed)
+        # Seed only the generators this context will restore.
+        torch.random.default_generator.manual_seed(self.seed)
+        if device_type == "mps":
+          torch.mps.manual_seed(self.seed)
+        elif device_type == "cuda":
+          with torch.cuda.device(self.device):
+            torch.cuda.manual_seed(self.seed)
       generated = self.model.generate(
         **inputs,
         generation_config=self.generation_config,
