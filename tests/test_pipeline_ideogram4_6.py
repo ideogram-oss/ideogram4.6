@@ -154,6 +154,26 @@ def test_defaults_are_the_cfg_free_sampler(pipe):
   assert default.tobytes() != other_alpha.tobytes()
 
 
+def test_default_schedule_evaluates_all_knots_on_cpu_at_once(pipe, monkeypatch):
+  default_schedule = get_schedule_for_resolution(
+    (64, 64), known_mean=1.25, std=2.25, alpha=0.25
+  )
+  reference = _generate(pipe, num_steps=3, schedule=default_schedule)
+  calls = []
+
+  def record_schedule(knots):
+    calls.append((knots.device.type, knots.shape))
+    return default_schedule(knots)
+
+  monkeypatch.setattr(
+    "ideogram4.pipeline_ideogram4_6.get_schedule_for_resolution",
+    lambda *args, **kwargs: record_schedule,
+  )
+  result = _generate(pipe, num_steps=3)
+  assert calls == [("cpu", torch.Size([4]))]
+  assert result.tobytes() == reference.tobytes()
+
+
 def test_reference_images_change_the_output(pipe):
   reference = Image.effect_noise((64, 64), 64).convert("RGB")
   with_reference = _generate(pipe, reference_images=[[reference]])

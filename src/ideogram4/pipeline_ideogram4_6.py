@@ -7,7 +7,7 @@ import os
 import warnings
 from dataclasses import dataclass
 from posixpath import dirname as _posix_dirname, join as _posix_join
-from typing import Optional, Sequence
+from typing import Iterator, Optional, Sequence
 
 import torch
 from huggingface_hub import hf_hub_download
@@ -888,10 +888,25 @@ class Ideogram4_6Pipeline:
     )
     self._verify_prompts(prompts, raise_on_issues=raise_on_caption_issues)
 
-    schedule = schedule or get_schedule_for_resolution(
-      (height, width), known_mean=mu, std=std, alpha=alpha
-    )
-    step_intervals = make_step_intervals(num_steps).to(self.device)
+    step_intervals = make_step_intervals(num_steps)
+    steps: Iterator[tuple[float, float]]
+    if schedule is None:
+      # The built-in schedule needs float64 and resolution, but no model state.
+      # Evaluate it once on CPU instead of synchronizing the accelerator per step.
+      default_schedule = get_schedule_for_resolution(
+        (height, width), known_mean=mu, std=std, alpha=alpha
+      )
+      times = default_schedule(step_intervals.cpu()).tolist()
+      steps = zip(reversed(times[1:]), reversed(times[:-1]))
+    else:
+      step_intervals = step_intervals.to(self.device)
+      steps = (
+        (
+          float(schedule(step_intervals[i + 1].unsqueeze(0)).item()),
+          float(schedule(step_intervals[i].unsqueeze(0)).item()),
+        )
+        for i in range(num_steps - 1, -1, -1)
+      )
 
     inputs = self._build_inputs(
       prompts, per_prompt_references, height=height, width=width
@@ -926,9 +941,7 @@ class Ideogram4_6Pipeline:
       device=self.device,
     )
 
-    for i in range(num_steps - 1, -1, -1):
-      t_val = float(schedule(step_intervals[i + 1].unsqueeze(0)).item())
-      s_val = float(schedule(step_intervals[i].unsqueeze(0)).item())
+    for t_val, s_val in steps:
       t = torch.full((batch_size,), t_val, dtype=torch.float32, device=self.device)
 
       packed_z = torch.cat([cond_z_padding, z], dim=1)
