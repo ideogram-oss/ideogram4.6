@@ -240,6 +240,29 @@ def test_fp8_text_encoder_runs_the_adapter_through_hooks(lora_dir):
     Qwen3VlLoraMagicPrompt(fp8_encoder, str(lora_dir))
 
 
+@pytest.mark.parametrize("b_shape", [(3, 1), (3,), (3, 2, 1)])
+def test_fp8_adapter_rejects_bad_lora_rank_before_registering_hooks(tmp_path, b_shape):
+  encoder = torch.nn.Sequential(torch.nn.Linear(4, 3), torch.nn.Linear(4, 3))
+  prefix = lora_magic_prompt.ADAPTER_KEY_PREFIX
+  (tmp_path / lora_magic_prompt.ADAPTER_CONFIG_FILENAME).write_text(
+    json.dumps({"r": 2, "lora_alpha": 2}), encoding="utf-8"
+  )
+  save_file(
+    {
+      prefix + "0.lora_A.weight": torch.zeros(2, 4),
+      prefix + "0.lora_B.weight": torch.zeros(3, 2),
+      prefix + "1.lora_A.weight": torch.zeros(2, 4),
+      prefix + "1.lora_B.weight": torch.zeros(b_shape),
+    },
+    tmp_path / lora_magic_prompt.ADAPTER_WEIGHTS_FILENAME,
+  )
+
+  with pytest.raises(ValueError, match="adapter for 1.*expected"):
+    lora_magic_prompt.HookedLora(encoder, str(tmp_path), torch.device("cpu"))
+  assert not encoder[0]._forward_hooks
+  assert not encoder[1]._forward_hooks
+
+
 def test_fp8_error_inside_generate_turns_the_hooks_off(lora_dir, monkeypatch):
   fp8_encoder = _to_fp8(_tiny_text_encoder())
   before = _hidden(fp8_encoder)
