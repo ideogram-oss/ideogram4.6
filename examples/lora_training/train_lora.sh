@@ -27,6 +27,15 @@ RESOLUTION="${RESOLUTION:-1024}"
 MAX_SEQUENCE_LENGTH="${MAX_SEQUENCE_LENGTH:-2048}"
 MAX_TRAIN_STEPS="${MAX_TRAIN_STEPS:-2500}"
 
+if [[ ! "${NUM_GPUS}" =~ ^[1-9][0-9]*$ ]]; then
+  echo "NUM_GPUS must be a positive integer" >&2
+  exit 2
+fi
+LAUNCH_FLAGS=(--num_processes="${NUM_GPUS}")
+if [[ "${NUM_GPUS}" -gt 1 ]]; then
+  LAUNCH_FLAGS+=(--multi_gpu)
+fi
+
 REFERENCE_FLAGS=()
 if [[ -n "${REFERENCE_COLUMN}" ]]; then
   REFERENCE_FLAGS=(--reference_column="${REFERENCE_COLUMN}")
@@ -35,7 +44,7 @@ fi
 # --caption_dropout_prob: 10% of samples train with neither caption nor input image, which is what
 #   the pipeline's guidance pass sees, so the LoRA can also be sampled with guidance_scale > 1.
 # --instance_prompt is required by the script but unused: every image has its own caption.
-accelerate launch --multi_gpu --num_processes="${NUM_GPUS}" --num_machines=1 --mixed_precision=bf16 \
+accelerate launch "${LAUNCH_FLAGS[@]}" --num_machines=1 --mixed_precision=bf16 \
   train_dreambooth_lora_ideogram4_6.py \
   --pretrained_model_name_or_path="${MODEL_NAME}" \
   --dataset_name="${DATA_DIR}" \
