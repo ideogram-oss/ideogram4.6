@@ -1,4 +1,4 @@
-"""Tests for the image-to-image instruction caption checks in CaptionVerifier."""
+"""Tests for the JSON caption checks in CaptionVerifier."""
 
 from __future__ import annotations
 
@@ -80,4 +80,35 @@ def test_instruction_caption_entries():
 def test_text_to_image_caption_still_requires_compositional_deconstruction():
   assert CaptionVerifier().verify({"high_level_description": "a dog"}) == [
     "root: 'compositional_deconstruction' must exist"
+  ]
+
+
+def test_unhashable_element_types_return_warnings():
+  caption = {
+    "compositional_deconstruction": {
+      "background": "A beach",
+      "elements": [{"type": value, "desc": "A dog"} for value in ([], {})],
+    }
+  }
+  warnings = CaptionVerifier().verify_raw(json.dumps(caption))
+  assert len(warnings) == 2
+  assert all(
+    f"elements[{i}]: 'type' must be one of" in message
+    for i, message in enumerate(warnings)
+  )
+
+
+def test_element_rejects_boolean_coordinates_and_non_string_text():
+  caption = {
+    "compositional_deconstruction": {
+      "background": "A sign",
+      "elements": [
+        {"type": "text", "bbox": [False, 10, 200, 300], "text": 404, "desc": None}
+      ],
+    }
+  }
+  assert CaptionVerifier().verify_raw(json.dumps(caption)) == [
+    "elements[0].text: expected a string, got int",
+    "elements[0].desc: expected a string, got NoneType",
+    "elements[0].bbox: all values must be int",
   ]

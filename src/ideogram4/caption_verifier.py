@@ -295,13 +295,21 @@ class CaptionVerifier:
     if "type" not in elem:
       warnings.append(f"elements[{i}]: 'type' must exist")
       return
-    elif elem.get("type", None) not in self.element_types:
+    elem_type = elem["type"]
+    if not isinstance(elem_type, str) or elem_type not in self.element_types:
       warnings.append(f"elements[{i}]: 'type' must be one of {self.element_types}")
       return
 
     self._check_key_order(
       elem, self._element_key_order(elem), f"elements[{i}]", warnings
     )
+
+    text_fields = ("text", "desc") if elem_type == "text" else ("desc",)
+    for field in text_fields:
+      if field in elem and not isinstance(elem[field], str):
+        warnings.append(
+          f"elements[{i}].{field}: expected a string, got {type(elem[field]).__name__}"
+        )
 
     if "bbox" in elem:
       self._verify_bbox(i, elem["bbox"], warnings)
@@ -339,7 +347,7 @@ class CaptionVerifier:
     if not isinstance(bbox, list) or len(bbox) != 4:
       warnings.append(f"elements[{i}].bbox: expected [ymin, xmin, ymax, xmax]")
       return
-    if not all(isinstance(v, int) for v in bbox):
+    if not all(isinstance(v, int) and not isinstance(v, bool) for v in bbox):
       warnings.append(f"elements[{i}].bbox: all values must be int")
       return
     ymin, xmin, ymax, xmax = bbox
