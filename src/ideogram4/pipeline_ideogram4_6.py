@@ -6,6 +6,7 @@ import json
 import os
 import warnings
 from dataclasses import dataclass
+from operator import index
 from posixpath import dirname as _posix_dirname, join as _posix_join
 from typing import Optional, Sequence
 
@@ -413,6 +414,11 @@ def check_sizes(
     raise ValueError("pass both height and width, or neither")
   if height is None or width is None:
     width, height = _snap_reference_size(config, _size_from_references(per_prompt))
+  else:
+    try:
+      height, width = index(height), index(width)
+    except TypeError as error:
+      raise ValueError("height and width must be integers") from error
   pixels_per_side = config.patch_size * config.ae_scale_factor
   if height % pixels_per_side != 0 or width % pixels_per_side != 0:
     raise ValueError(
