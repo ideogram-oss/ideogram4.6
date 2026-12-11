@@ -276,6 +276,10 @@ def openrouter_chat(
   choices = data.get("choices")
   if not choices:
     raise RuntimeError(f"OpenRouter returned no choices: {data}")
+  if choices[0].get("finish_reason") == "length":
+    raise RuntimeError(
+      f"OpenRouter hit max_tokens={body['max_tokens']}; the response is cut off"
+    )
   content = choices[0].get("message", {}).get("content")
   if not content:
     raise RuntimeError(f"OpenRouter returned an empty message: {choices[0]}")
