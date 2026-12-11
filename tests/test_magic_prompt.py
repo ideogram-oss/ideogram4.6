@@ -96,6 +96,21 @@ def test_system_prompt_files_parse_into_meta_and_system():
   assert system != _system_prompt("text_to_image_v1.txt")
 
 
+def test_openrouter_reports_length_limited_responses(monkeypatch):
+  class TruncatedResponse(_FakeResponse):
+    def json(self) -> dict[str, Any]:
+      response = super().json()
+      response["choices"][0]["finish_reason"] = "length"
+      return response
+
+  # A response can contain parseable JSON even when the server reports truncation.
+  monkeypatch.setattr(
+    magic_prompt.requests, "post", lambda *args, **kwargs: TruncatedResponse("{}")
+  )
+  with pytest.raises(RuntimeError, match="OpenRouter.*max_tokens=42"):
+    magic_prompt.openrouter_chat("example-model", [], "fake-key", max_tokens=42)
+
+
 def test_without_references_uses_text_to_image_prompt(posted):
   caption = ClaudeOpusMagicPromptV1(api_key="key").expand(
     "a dog on a beach", aspect_ratio="16:9"
