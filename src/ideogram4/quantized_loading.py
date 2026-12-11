@@ -207,7 +207,14 @@ class Fp8Linear(nn.Module):
       self.bias = None
 
   def forward(self, x: torch.Tensor) -> torch.Tensor:
-    w = self.weight.to(x.dtype) * self.weight_scale.to(x.dtype).unsqueeze(1)
+    w = self.weight.to(x.dtype)
+    scale = self.weight_scale.unsqueeze(1)
+    if x.dtype == torch.float16:
+      # Scale in float32 before storing the dequantized result in float16:
+      # a scale can underflow in float16 even when the restored weight fits.
+      w.mul_(scale)
+    else:
+      w = w * scale.to(x.dtype)
     bias = self.bias.to(x.dtype) if self.bias is not None else None
     return F.linear(x, w, bias)
 

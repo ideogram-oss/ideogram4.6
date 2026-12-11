@@ -6,7 +6,11 @@ import bitsandbytes as bnb
 import torch
 import torch.nn as nn
 
-from ideogram4.quantized_loading import swap_linears_to_bnb4bit
+from ideogram4.quantized_loading import (
+  Fp8Linear,
+  quantize_weight_to_fp8,
+  swap_linears_to_bnb4bit,
+)
 
 
 class _Block(nn.Module):
@@ -69,3 +73,15 @@ def test_quant_state_of_another_type_does_not_swap() -> None:
   }
   swap_linears_to_bnb4bit(model, state_dict, compute_dtype=torch.bfloat16)
   assert _linear4bit_names(model) == set()
+
+
+def test_fp8_linear_does_not_round_small_scales_to_zero_in_fp16() -> None:
+  weight = torch.tensor([[8.96e-6, -8.96e-6], [1.0, -1.0]])
+  layer = Fp8Linear(2, 2, bias=False, compute_dtype=torch.float16)
+  weights, scale = quantize_weight_to_fp8(weight)
+  layer.weight.copy_(weights)
+  layer.weight_scale.copy_(scale)
+  x = torch.tensor([[1.0, 0.0]], dtype=torch.float16)
+  expected = (weights.float() * scale[:, None]).half()[:, 0]
+  assert expected[0] != 0
+  torch.testing.assert_close(layer(x)[0], expected, rtol=0, atol=0)
