@@ -12,7 +12,7 @@ import argparse
 
 import torch
 from diffusers import Ideogram46Pipeline
-from PIL import Image
+from PIL import Image, ImageOps
 
 
 def main() -> None:
@@ -57,7 +57,9 @@ def main() -> None:
   pipe.load_lora_weights(args.lora)
   reference_images = None
   if args.input is not None:
-    reference_images = [[Image.open(args.input).convert("RGB")]]
+    # Match the training recipe's reference-image orientation.
+    with Image.open(args.input) as reference:
+      reference_images = [[ImageOps.exif_transpose(reference).convert("RGB")]]
   image = pipe(
     args.prompt,
     reference_images=reference_images,
