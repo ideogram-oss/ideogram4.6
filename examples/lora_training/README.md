@@ -76,6 +76,7 @@ can compare steps and keep the best one.
 
 **Smaller runs.** To cut memory, see the trainer README's *Memory optimizations* section: lower the
 rank, use gradient accumulation, `--offload`, or an fp8 or nf4 base.
+For single-GPU training, set `NUM_GPUS=1` and use a non-distributed Accelerate configuration.
 
 ## 3. Generate
 
