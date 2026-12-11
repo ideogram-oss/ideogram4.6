@@ -178,7 +178,8 @@ class HookedLora:
     ]
     if unsupported:
       raise ValueError(f"the adapter uses {unsupported}, which hooks do not implement")
-    self.scale = config["lora_alpha"] / config["r"]
+    rank = config["r"]
+    self.scale = config["lora_alpha"] / rank
     self.enabled = False
     pairs: dict[str, dict[str, torch.Tensor]] = {}
     weights = load_file(os.path.join(lora_dir, ADAPTER_WEIGHTS_FILENAME))
@@ -193,14 +194,19 @@ class HookedLora:
       module = text_encoder.get_submodule(path)
       if set(pair) != {"lora_A", "lora_B"}:
         raise ValueError(f"adapter weights for {path} are {sorted(pair)}")
-      shape = (pair["lora_B"].shape[0], pair["lora_A"].shape[1])
-      if shape != (module.out_features, module.in_features):
-        raise ValueError(f"adapter for {path} has shape {shape}, the layer does not")
+      lora_a, lora_b = pair["lora_A"], pair["lora_B"]
+      a_shape = (rank, module.in_features)
+      b_shape = (module.out_features, rank)
+      if tuple(lora_a.shape) != a_shape or tuple(lora_b.shape) != b_shape:
+        raise ValueError(
+          f"adapter for {path} has lora_A shape {tuple(lora_a.shape)} "
+          f"and lora_B shape {tuple(lora_b.shape)}; expected {a_shape} and {b_shape}"
+        )
       if module._forward_hooks:
         raise ValueError(
           f"{path} already has a forward hook; use one instance per encoder"
         )
-      targets.append((module, pair["lora_A"].to(device), pair["lora_B"].to(device)))
+      targets.append((module, lora_a.to(device), lora_b.to(device)))
     self.handles = [
       module.register_forward_hook(self._hook(lora_a, lora_b))
       for module, lora_a, lora_b in targets
