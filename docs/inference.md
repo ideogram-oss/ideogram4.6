@@ -151,12 +151,43 @@ processing to edits that is not part of this repository.
 
 The model regenerates every pixel of an edit, so regions the prompt does not
 mention can drift slightly, and the drift adds up when each output is the
-source of the next edit. Snapback restores the pixels an edit did not change
-from the first reference image exactly. It is on by default and applies when the
-output is the size of the first reference image (so not to text-to-image, or
-when `--width` and `--height` set another size). An edit that changes the whole
-image only slightly, such as a subtle restyle, can be partly reverted; pass
-`--no-snapback` (`snapback=False` in Python) to get the raw model output.
+source of the next edit. Snapback is on by default for outputs that match the
+size of the first reference image. It compares the raw output with that
+reference using the average absolute RGB difference per pixel. It smooths that
+difference map, thresholds it into a changed region, and feathers the
+boundary. Pixels beyond the feather are copied from the reference. Around the
+boundary, it blends the two images and can adjust the generated colors using
+the surrounding pixels.
+
+For successive edits, pass the previous result as the first reference image.
+Pixels restored on the next turn come from that result. A large change outside
+the requested area can still survive, and a subtle intentional change can be
+restored away. Compare with `--no-snapback` (`snapback=False` in Python) if
+soft shadows, reflections, subtle color shifts, or an overall restyle are part
+of the intended edit.
+
+This two-turn example isolates the compositing step. The rectangles stand in
+for model edits and the slight background shifts stand in for drift. It runs
+locally without model weights:
+
+```python
+from PIL import Image, ImageDraw
+from ideogram4 import diff_snapback
+
+reference = Image.new("RGB", (440, 192), (96, 96, 96))
+raw_first = Image.new("RGB", reference.size, (100, 100, 100))
+ImageDraw.Draw(raw_first).rectangle((24, 48, 120, 144), fill="red")
+first = diff_snapback(raw_first, reference)
+
+raw_second = Image.new("RGB", reference.size, (104, 104, 104))
+ImageDraw.Draw(raw_second).rectangle((24, 48, 120, 144), fill=(253, 2, 2))
+ImageDraw.Draw(raw_second).rectangle((300, 48, 396, 144), fill="blue")
+second = diff_snapback(raw_second, first)
+
+assert second.getpixel((72, 96)) == first.getpixel((72, 96))
+assert second.getpixel((210, 96)) == reference.getpixel((210, 96))
+assert second.getpixel((348, 96))[2] > 200
+```
 
 ## Weights and precision
 
