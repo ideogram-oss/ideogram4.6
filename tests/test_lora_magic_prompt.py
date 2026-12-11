@@ -255,6 +255,60 @@ def test_fp8_error_inside_generate_turns_the_hooks_off(lora_dir, monkeypatch):
   assert torch.equal(_hidden(fp8_encoder), before)
 
 
+@pytest.mark.parametrize("device_type", ["cpu", "mps"])
+def test_seeded_lora_sampling_preserves_caller_rng(device_type, monkeypatch):
+  if device_type == "mps" and not torch.backends.mps.is_available():
+    pytest.skip("MPS is unavailable")
+  device = torch.device(device_type)
+  magic = Qwen3VlLoraMagicPrompt.__new__(Qwen3VlLoraMagicPrompt)
+  magic.device = device
+  magic.seed = 31
+  magic.max_new_tokens = 2
+  magic.generation_config = GenerationConfig(eos_token_id=0)
+  magic._hooked_lora = None
+
+  class Inputs(dict):
+    def to(self, _device):
+      return self
+
+  class Processor:
+    def apply_chat_template(self, *_args, **_kwargs):
+      return Inputs(input_ids=torch.tensor([[0]], device=device))
+
+    def decode(self, tokens, **_kwargs):
+      return str(tokens.item())
+
+  class BaseModel:
+    def enable_adapter_layers(self):
+      pass
+
+    def disable_adapter_layers(self):
+      pass
+
+  class Model:
+    base_model = BaseModel()
+
+    def generate(self, input_ids, **_kwargs):
+      return torch.cat(
+        [input_ids, torch.randint(1, 10000, (1, 1), device=device)], dim=1
+      )
+
+  magic.processor = Processor()
+  magic.model = Model()
+
+  unrelated_seeds = []
+  monkeypatch.setattr(torch.cuda, "manual_seed_all", unrelated_seeds.append)
+  before_cpu = torch.random.get_rng_state()
+  before_mps = torch.mps.get_rng_state() if device_type == "mps" else None
+  first = magic._generate("test", [])
+  second = magic._generate("test", [])
+  assert first == second
+  assert torch.equal(before_cpu, torch.random.get_rng_state())
+  if before_mps is not None:
+    assert torch.equal(before_mps, torch.mps.get_rng_state())
+  assert unrelated_seeds == []
+
+
 def test_text_to_image_runs_brief_then_caption(lora_dir, monkeypatch):
   text_encoder = _tiny_text_encoder()
   before = _hidden(text_encoder)
