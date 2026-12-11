@@ -48,7 +48,9 @@ def main() -> None:
   )
   parser.add_argument("--seed", type=int, default=0)
   args = parser.parse_args()
-  if args.input is None and (args.width is None or args.height is None):
+  if (args.width is None) != (args.height is None):
+    parser.error("pass both --width and --height, or neither")
+  if args.input is None and args.width is None:
     parser.error("text-to-image needs --width and --height")
 
   pipe = Ideogram46Pipeline.from_pretrained(args.model, torch_dtype=torch.bfloat16).to(
