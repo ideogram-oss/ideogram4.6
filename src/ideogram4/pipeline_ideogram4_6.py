@@ -891,7 +891,9 @@ class Ideogram4_6Pipeline:
     schedule = schedule or get_schedule_for_resolution(
       (height, width), known_mean=mu, std=std, alpha=alpha
     )
-    step_intervals = make_step_intervals(num_steps).to(self.device)
+    # Keep the intervals on the CPU: the schedule casts to float64, which MPS
+    # does not support (issue #24), and each value is read back with .item().
+    step_intervals = make_step_intervals(num_steps)
 
     inputs = self._build_inputs(
       prompts, per_prompt_references, height=height, width=width
